@@ -2,26 +2,33 @@
 # SPDX-License-Identifier: GPL-2.0
 # Copyright (C) 2026 ROCKNIX (https://github.com/ROCKNIX)
 
-# Bring back the audio output idled before sleep.
+# Bring back the speaker output idled before sleep. Streams are returned
+# to the default sink, not to a named one, so they keep following it.
 
 . /etc/profile
 
 STATE=/run/sleep-audio
+KEY=default.configured.audio.sink
 
 if [ -f "${STATE}" ]; then
   IFS='|' read -r SINK MODULE <"${STATE}"
-  rm -f "${STATE}"
+  CONFIGURED=$(cat "${STATE}.default" 2>/dev/null)
+  rm -f "${STATE}" "${STATE}.default"
 
   pactl suspend-sink "${SINK}" 0
-  pactl set-default-sink "${SINK}"
-  for INPUT in $(pactl list short sink-inputs | awk '{print $1}'); do
-    pactl move-sink-input "${INPUT}" "${SINK}"
-  done
   [ -n "${MODULE}" ] && pactl unload-module "${MODULE}"
+
+  if [ -n "${CONFIGURED}" ]; then
+    pw-metadata -n default 0 ${KEY} "${CONFIGURED}" Spa:String:JSON
+  else
+    pw-metadata -n default -d 0 ${KEY}
+  fi
+
+  for INPUT in $(pactl list short sink-inputs | awk '{print $1}'); do
+    pactl move-sink-input "${INPUT}" @DEFAULT_SINK@
+  done
 fi
 
 for AMP in /sys/bus/soundwire/devices/sdw:*:0217:2010:*/power/control; do
   [ -f "${AMP}" ] && echo on >"${AMP}"
 done
-
-/usr/bin/volume restore
