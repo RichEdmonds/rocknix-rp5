@@ -2,34 +2,26 @@
 # SPDX-License-Identifier: GPL-2.0
 # Copyright (C) 2026 ROCKNIX (https://github.com/ROCKNIX)
 
-# Reopen the sound card closed before sleep.
+# Bring back the audio output idled before sleep.
 
 . /etc/profile
 
-STATE=/run/sleep-audio-profiles
+STATE=/run/sleep-audio
 
 if [ -f "${STATE}" ]; then
-  while IFS='|' read -r CARD PROFILE; do
-    pactl set-card-profile "${CARD}" "${PROFILE}"
-  done <"${STATE}"
+  IFS='|' read -r SINK MODULE <"${STATE}"
   rm -f "${STATE}"
+
+  pactl suspend-sink "${SINK}" 0
+  pactl set-default-sink "${SINK}"
+  for INPUT in $(pactl list short sink-inputs | awk '{print $1}'); do
+    pactl move-sink-input "${INPUT}" "${SINK}"
+  done
+  [ -n "${MODULE}" ] && pactl unload-module "${MODULE}"
 fi
 
 for AMP in /sys/bus/soundwire/devices/sdw:*:0217:2010:*/power/control; do
   [ -f "${AMP}" ] && echo on >"${AMP}"
 done
 
-COUNT=0
-while [ ${COUNT} -lt 15 ]; do
-  SINK=$(pactl get-default-sink 2>/dev/null)
-  [ -n "${SINK}" ] && [ "${SINK}" != "auto_null" ] && break
-  sleep .2
-  COUNT=$((COUNT + 1))
-done
-
 /usr/bin/volume restore
-
-if [ "$(cat ${STATE}.mute 2>/dev/null)" != "yes" ]; then
-  pactl set-sink-mute @DEFAULT_SINK@ 0
-fi
-rm -f "${STATE}.mute"

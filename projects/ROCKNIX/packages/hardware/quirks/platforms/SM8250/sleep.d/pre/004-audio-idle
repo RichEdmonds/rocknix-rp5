@@ -2,28 +2,34 @@
 # SPDX-License-Identifier: GPL-2.0
 # Copyright (C) 2026 ROCKNIX (https://github.com/ROCKNIX)
 
-# Close the sound card before sleep so the speaker SoundWire bus suspends
+# Idle the audio output before sleep so the speaker SoundWire bus suspends
 # and the last LPASS clock vote is dropped, even while a stream is playing.
+# Streams are parked on a null sink first so the output closes from idle,
+# as it does on its own after playback stops.
 
 . /etc/profile
 
-STATE=/run/sleep-audio-profiles
+STATE=/run/sleep-audio
 
-pactl list cards | awk -F': ' '
-  /^[[:space:]]*Name: /{name=$2}
-  /^[[:space:]]*Active Profile: /{if ($2 != "off") print name "|" $2}' >"${STATE}"
+if [ -f "${STATE}" ]; then
+  IFS='|' read -r SINK MODULE <"${STATE}"
+  [ -n "${MODULE}" ] && pactl unload-module "${MODULE}"
+fi
+
+SINK=$(pactl get-default-sink)
+MODULE=$(pactl load-module module-null-sink sink_name=sleep_null)
+echo "${SINK}|${MODULE}" >"${STATE}"
 
 for AMP in /sys/bus/soundwire/devices/sdw:*:0217:2010:*/power/control; do
   [ -f "${AMP}" ] && echo auto >"${AMP}"
 done
 
-pactl get-sink-mute @DEFAULT_SINK@ | awk '{print $2}' >"${STATE}.mute"
-pactl set-sink-mute @DEFAULT_SINK@ 1
-sleep .1
+for INPUT in $(pactl list short sink-inputs | awk '{print $1}'); do
+  pactl move-sink-input "${INPUT}" sleep_null
+done
+sleep .5
 
-while IFS='|' read -r CARD PROFILE; do
-  pactl set-card-profile "${CARD}" off
-done <"${STATE}"
+pactl suspend-sink "${SINK}" 1
 
 BUS=/sys/bus/soundwire/devices/sdw-master-1-0/power/runtime_status
 COUNT=0
