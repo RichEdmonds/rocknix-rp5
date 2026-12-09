@@ -2,10 +2,11 @@
 # SPDX-License-Identifier: GPL-2.0
 # Copyright (C) 2026 ROCKNIX (https://github.com/ROCKNIX)
 
-# Let the speaker SoundWire bus suspend before sleep so the last LPASS
-# clock vote is dropped. With the speaker in use, streams are parked on a
-# null sink first so the output closes from idle, as it does on its own
-# after playback stops. Other outputs are left alone.
+# Close the internal audio output before sleep so the speaker SoundWire bus
+# suspends, the last LPASS clock vote is dropped and the headphone path is
+# not left powered. Streams are parked on a null sink first so the output
+# closes from idle, as it does on its own after playback stops. For the
+# headphones the DAC switches go off first, which avoids the power-down pop.
 
 . /etc/profile
 
@@ -24,7 +25,7 @@ done
 
 SINK=$(pactl get-default-sink)
 case "${SINK}" in
-  *Speaker*)
+  *Speaker*|*Headphones*)
     pw-metadata -n default 0 ${KEY} | sed -n "s/.*key:'${KEY}' value:'\(.*\)' type:.*/\1/p" >"${STATE}.default"
     MODULE=$(pactl load-module module-null-sink sink_name=sleep_null)
     echo "${SINK}|${MODULE}" >"${STATE}"
@@ -32,6 +33,13 @@ case "${SINK}" in
       pactl move-sink-input "${INPUT}" sleep_null
     done
     sleep .5
+    case "${SINK}" in
+      *Headphones*)
+        amixer -D hw:0 -q cset name='HPHL_RDAC Switch' off
+        amixer -D hw:0 -q cset name='HPHR_RDAC Switch' off
+        sleep .5
+        ;;
+    esac
     pactl suspend-sink "${SINK}" 1
     ;;
 esac

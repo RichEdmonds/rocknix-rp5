@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0
 # Copyright (C) 2026 ROCKNIX (https://github.com/ROCKNIX)
 
-# Bring back the speaker output idled before sleep. Streams are returned
+# Bring back the audio output closed before sleep. Streams are returned
 # to the default sink, not to a named one, so they keep following it.
 
 . /etc/profile
@@ -15,6 +15,12 @@ if [ -f "${STATE}" ]; then
   CONFIGURED=$(cat "${STATE}.default" 2>/dev/null)
   rm -f "${STATE}" "${STATE}.default"
 
+  case "${SINK}" in
+    *Headphones*)
+      amixer -D hw:0 -q cset name='HPHL_RDAC Switch' on
+      amixer -D hw:0 -q cset name='HPHR_RDAC Switch' on
+      ;;
+  esac
   pactl suspend-sink "${SINK}" 0
   [ -n "${MODULE}" ] && pactl unload-module "${MODULE}"
 
