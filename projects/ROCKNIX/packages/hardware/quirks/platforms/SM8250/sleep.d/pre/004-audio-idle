@@ -17,6 +17,10 @@ for AMP in /sys/bus/soundwire/devices/sdw:*:0217:2010:*/power/control; do
   [ -f "${AMP}" ] && echo auto >"${AMP}"
 done
 
+pactl get-sink-mute @DEFAULT_SINK@ | awk '{print $2}' >"${STATE}.mute"
+pactl set-sink-mute @DEFAULT_SINK@ 1
+sleep .1
+
 while IFS='|' read -r CARD PROFILE; do
   pactl set-card-profile "${CARD}" off
 done <"${STATE}"

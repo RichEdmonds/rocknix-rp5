@@ -18,3 +18,18 @@ fi
 for AMP in /sys/bus/soundwire/devices/sdw:*:0217:2010:*/power/control; do
   [ -f "${AMP}" ] && echo on >"${AMP}"
 done
+
+COUNT=0
+while [ ${COUNT} -lt 15 ]; do
+  SINK=$(pactl get-default-sink 2>/dev/null)
+  [ -n "${SINK}" ] && [ "${SINK}" != "auto_null" ] && break
+  sleep .2
+  COUNT=$((COUNT + 1))
+done
+
+/usr/bin/volume restore
+
+if [ "$(cat ${STATE}.mute 2>/dev/null)" != "yes" ]; then
+  pactl set-sink-mute @DEFAULT_SINK@ 0
+fi
+rm -f "${STATE}.mute"
