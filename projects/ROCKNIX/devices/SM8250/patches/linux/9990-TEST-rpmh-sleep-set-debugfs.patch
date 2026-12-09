@@ -1,0 +1,111 @@
+From: Claude <noreply@anthropic.com>
+Subject: [PATCH] TEST ONLY: soc: qcom: rpmh: debugfs dump of the suspend sleep set
+
+Not for upstream. Records the cached sleep and wake votes each time the
+cache is flushed during system suspend and exposes them in debugfs as
+rpmh_sleep_set, to identify votes that survive into s2idle.
+---
+diff --git a/drivers/soc/qcom/rpmh.c b/drivers/soc/qcom/rpmh.c
+index ca37da3dc..565cfcff0 100644
+--- a/drivers/soc/qcom/rpmh.c
++++ b/drivers/soc/qcom/rpmh.c
+@@ -5,6 +5,7 @@
+ 
+ #include <linux/atomic.h>
+ #include <linux/bug.h>
++#include <linux/debugfs.h>
+ #include <linux/interrupt.h>
+ #include <linux/jiffies.h>
+ #include <linux/kernel.h>
+@@ -14,7 +15,9 @@
+ #include <linux/of.h>
+ #include <linux/platform_device.h>
+ #include <linux/slab.h>
++#include <linux/seq_file.h>
+ #include <linux/spinlock.h>
++#include <linux/suspend.h>
+ #include <linux/types.h>
+ #include <linux/wait.h>
+ 
+@@ -396,6 +399,71 @@ int rpmh_write_batch(const struct device *dev, enum rpmh_state state,
+ }
+ EXPORT_SYMBOL_GPL(rpmh_write_batch);
+ 
++/* Test-only: copy of the sleep/wake sets as last flushed during system suspend */
++#define RPMH_DBG_MAX 768
++static struct rpmh_dbg_ent {
++	u32 addr;
++	u32 sleep_val;
++	u32 wake_val;
++	u8 kind;
++} rpmh_dbg[RPMH_DBG_MAX];
++static unsigned int rpmh_dbg_n;
++static unsigned int rpmh_dbg_flushes;
++
++static void rpmh_dbg_snapshot(struct rpmh_ctrlr *ctrlr)
++{
++	struct batch_cache_req *breq;
++	struct cache_req *p;
++	unsigned int n = 0;
++	int i, j;
++
++	list_for_each_entry(p, &ctrlr->cache, list) {
++		if (n >= RPMH_DBG_MAX)
++			break;
++		rpmh_dbg[n++] = (struct rpmh_dbg_ent){ p->addr, p->sleep_val, p->wake_val, 0 };
++	}
++	list_for_each_entry(breq, &ctrlr->batch_cache, list) {
++		for (i = 0; i < breq->count; i++) {
++			const struct tcs_request *msg = &breq->rpm_msgs[i].msg;
++
++			for (j = 0; j < msg->num_cmds && n < RPMH_DBG_MAX; j++)
++				rpmh_dbg[n++] = (struct rpmh_dbg_ent){
++					msg->cmds[j].addr, msg->cmds[j].data, 0,
++					msg->state == RPMH_SLEEP_STATE ? 1 : 2 };
++		}
++	}
++	rpmh_dbg_n = n;
++	rpmh_dbg_flushes++;
++}
++
++static int rpmh_dbg_show(struct seq_file *s, void *unused)
++{
++	unsigned int i;
++
++	seq_printf(s, "suspend flushes: %u\n", rpmh_dbg_flushes);
++	for (i = 0; i < rpmh_dbg_n; i++) {
++		const struct rpmh_dbg_ent *e = &rpmh_dbg[i];
++
++		if (e->kind == 0)
++			seq_printf(s, "single %#07x sleep=%#x wake=%#x%s\n", e->addr,
++				   e->sleep_val, e->wake_val,
++				   e->sleep_val == UINT_MAX ? " NO-SLEEP-VOTE" :
++				   e->sleep_val == e->wake_val ? " SAME" : "");
++		else
++			seq_printf(s, "batch-%s %#07x data=%#x\n",
++				   e->kind == 1 ? "sleep" : "wake", e->addr, e->sleep_val);
++	}
++	return 0;
++}
++DEFINE_SHOW_ATTRIBUTE(rpmh_dbg);
++
++static int __init rpmh_dbg_init(void)
++{
++	debugfs_create_file("rpmh_sleep_set", 0444, NULL, NULL, &rpmh_dbg_fops);
++	return 0;
++}
++late_initcall(rpmh_dbg_init);
++
+ static int is_req_valid(struct cache_req *req)
+ {
+ 	return (req->sleep_val != UINT_MAX &&
+@@ -441,6 +509,9 @@ int rpmh_flush(struct rpmh_ctrlr *ctrlr)
+ 	if (!spin_trylock(&ctrlr->cache_lock))
+ 		return -EBUSY;
+ 
++	if (pm_suspend_target_state != PM_SUSPEND_ON)
++		rpmh_dbg_snapshot(ctrlr);
++
+ 	if (!ctrlr->dirty) {
+ 		pr_debug("Skipping flush, TCS has latest data.\n");
+ 		goto write_next_wakeup;
