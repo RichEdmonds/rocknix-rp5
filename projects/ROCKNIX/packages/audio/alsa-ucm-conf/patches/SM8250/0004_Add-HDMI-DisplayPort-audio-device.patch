@@ -41,5 +41,5 @@
 +}
 +
  BootSequence [
- 	cset "name='WSA_RX0 Digital Volume' 120"
- 	cset "name='WSA_RX1 Digital Volume' 120"
+ 	cset "name='WSA_RX0 Digital Volume' 72"
+ 	cset "name='WSA_RX1 Digital Volume' 72"
