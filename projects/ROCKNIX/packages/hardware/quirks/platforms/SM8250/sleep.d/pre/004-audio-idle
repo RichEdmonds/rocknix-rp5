@@ -1,0 +1,21 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (C) 2026 ROCKNIX (https://github.com/ROCKNIX)
+
+# Release the speaker path before sleep so its SoundWire bus suspends
+# and the last LPASS clock vote is dropped.
+
+. /etc/profile
+
+for AMP in /sys/bus/soundwire/devices/sdw:*:0217:2010:*/power/control; do
+  [ -f "${AMP}" ] && echo auto >"${AMP}"
+done
+
+pactl suspend-sink @DEFAULT_SINK@ 1
+
+BUS=/sys/bus/soundwire/devices/sdw-master-1-0/power/runtime_status
+COUNT=0
+while [ -f "${BUS}" ] && [ "$(cat ${BUS})" != "suspended" ] && [ ${COUNT} -lt 25 ]; do
+  sleep .2
+  COUNT=$((COUNT + 1))
+done
