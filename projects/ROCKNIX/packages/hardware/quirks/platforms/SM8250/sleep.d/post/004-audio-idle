@@ -2,12 +2,19 @@
 # SPDX-License-Identifier: GPL-2.0
 # Copyright (C) 2026 ROCKNIX (https://github.com/ROCKNIX)
 
-# Restore the speaker path released before sleep.
+# Reopen the sound card closed before sleep.
 
 . /etc/profile
+
+STATE=/run/sleep-audio-profiles
+
+if [ -f "${STATE}" ]; then
+  while IFS='|' read -r CARD PROFILE; do
+    pactl set-card-profile "${CARD}" "${PROFILE}"
+  done <"${STATE}"
+  rm -f "${STATE}"
+fi
 
 for AMP in /sys/bus/soundwire/devices/sdw:*:0217:2010:*/power/control; do
   [ -f "${AMP}" ] && echo on >"${AMP}"
 done
-
-pactl suspend-sink @DEFAULT_SINK@ 0

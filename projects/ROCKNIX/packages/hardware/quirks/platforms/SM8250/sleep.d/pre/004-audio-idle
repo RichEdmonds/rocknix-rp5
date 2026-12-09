@@ -2,16 +2,24 @@
 # SPDX-License-Identifier: GPL-2.0
 # Copyright (C) 2026 ROCKNIX (https://github.com/ROCKNIX)
 
-# Release the speaker path before sleep so its SoundWire bus suspends
-# and the last LPASS clock vote is dropped.
+# Close the sound card before sleep so the speaker SoundWire bus suspends
+# and the last LPASS clock vote is dropped, even while a stream is playing.
 
 . /etc/profile
+
+STATE=/run/sleep-audio-profiles
+
+pactl list cards | awk -F': ' '
+  /^[[:space:]]*Name: /{name=$2}
+  /^[[:space:]]*Active Profile: /{if ($2 != "off") print name "|" $2}' >"${STATE}"
 
 for AMP in /sys/bus/soundwire/devices/sdw:*:0217:2010:*/power/control; do
   [ -f "${AMP}" ] && echo auto >"${AMP}"
 done
 
-pactl suspend-sink @DEFAULT_SINK@ 1
+while IFS='|' read -r CARD PROFILE; do
+  pactl set-card-profile "${CARD}" off
+done <"${STATE}"
 
 BUS=/sys/bus/soundwire/devices/sdw-master-1-0/power/runtime_status
 COUNT=0
