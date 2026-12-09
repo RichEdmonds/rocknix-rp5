@@ -1,0 +1,3 @@
+# Let the dwc3 glue and core runtime-suspend when idle so their clock and bus
+# votes are not carried into s2idle.
+ACTION=="add", SUBSYSTEM=="platform", KERNEL=="a6f8800.usb|a600000.usb", ATTR{power/control}="auto"
