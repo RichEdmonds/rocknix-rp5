@@ -22,7 +22,6 @@ if [ -f "${STATE}" ]; then
       ;;
   esac
   pactl suspend-sink "${SINK}" 0
-  [ -n "${MODULE}" ] && pactl unload-module "${MODULE}"
 
   if [ -n "${CONFIGURED}" ]; then
     pw-metadata -n default 0 ${KEY} "${CONFIGURED}" Spa:String:JSON
@@ -30,9 +29,17 @@ if [ -f "${STATE}" ]; then
     pw-metadata -n default -d 0 ${KEY}
   fi
 
+  # Move the streams back once, after the default sink has settled, and
+  # only then drop the null sink, so playback is rerouted a single time.
+  COUNT=0
+  while [ "$(pactl get-default-sink)" = "sleep_null" ] && [ ${COUNT} -lt 10 ]; do
+    sleep .1
+    COUNT=$((COUNT + 1))
+  done
   for INPUT in $(pactl list short sink-inputs | awk '{print $1}'); do
     pactl move-sink-input "${INPUT}" @DEFAULT_SINK@
   done
+  [ -n "${MODULE}" ] && pactl unload-module "${MODULE}"
 fi
 
 for AMP in /sys/bus/soundwire/devices/sdw:*:0217:2010:*/power/control; do
