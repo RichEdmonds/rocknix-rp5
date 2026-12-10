@@ -1,0 +1,11 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (C) 2026 ROCKNIX (https://github.com/ROCKNIX)
+
+# Blank the screen while the remaining sleep steps run, so the device looks
+# asleep as soon as it starts going down. The saved brightness setting is
+# left alone and is reapplied by the sleep script on wake.
+
+for BACKLIGHT in /sys/class/backlight/*/brightness; do
+  [ -f "${BACKLIGHT}" ] && echo 0 >"${BACKLIGHT}"
+done

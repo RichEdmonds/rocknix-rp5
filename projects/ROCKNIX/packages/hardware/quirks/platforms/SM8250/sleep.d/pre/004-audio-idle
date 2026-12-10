@@ -19,6 +19,16 @@ if [ -f "${STATE}" ]; then
   rm -f "${STATE}" "${STATE}.default"
 fi
 
+# Shorten the speaker bus autosuspend delay for the wait below.
+MASTER=$(dirname "$(readlink -f /sys/bus/soundwire/devices/sdw-master-1-0)")
+rm -f "${STATE}.delays"
+for DELAY in "${MASTER}"/power/autosuspend_delay_ms \
+             /sys/bus/soundwire/devices/sdw:*:0217:2010:*/power/autosuspend_delay_ms; do
+  VALUE=$(cat "${DELAY}" 2>/dev/null) || continue
+  echo "${DELAY} ${VALUE}" >>"${STATE}.delays"
+  echo 100 >"${DELAY}"
+done
+
 for AMP in /sys/bus/soundwire/devices/sdw:*:0217:2010:*/power/control; do
   [ -f "${AMP}" ] && echo auto >"${AMP}"
 done

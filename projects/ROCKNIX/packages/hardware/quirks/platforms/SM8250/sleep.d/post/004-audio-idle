@@ -38,3 +38,10 @@ fi
 for AMP in /sys/bus/soundwire/devices/sdw:*:0217:2010:*/power/control; do
   [ -f "${AMP}" ] && echo on >"${AMP}"
 done
+
+if [ -f "${STATE}.delays" ]; then
+  while read -r DELAY VALUE; do
+    echo "${VALUE}" >"${DELAY}"
+  done <"${STATE}.delays"
+  rm -f "${STATE}.delays"
+fi
